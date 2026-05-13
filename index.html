@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dino Game — Techno 4ème</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: #fafafa;
+      font-family: 'Courier New', monospace;
+    }
+    h1 {
+      color: #333;
+      margin: 0 0 15px 0;
+      font-size: 24px;
+    }
+    canvas {
+      border: 2px solid #333;
+      background: #f5e6c8;
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+    .info {
+      margin-top: 12px;
+      color: #666;
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>🦖 Dino Game — Techno 4ème</h1>
+  <canvas id="jeu" width="800" height="300"></canvas>
+  <div class="info">Appuie sur <strong>ESPACE</strong> pour sauter / démarrer / rejouer</div>
+
+<script>
+// ============================================
+// CONFIG DESIGN — hooks à brancher en direct par chaque groupe
+// (modifie ces 5 constantes pour personnaliser le jeu)
+// ============================================
+const PERSONNAGE_TYPE   = '🦖';        // Groupe 1
+const OBSTACLE_TYPE     = '🌵';        // Groupe 2
+const GAME_OVER_MESSAGE = 'GAME OVER'; // Groupe 3
+const SCORE_LABEL       = 'Score : ';  // Groupe 4
+const THEME_FOND        = '#f5e6c8';   // Groupe 5
+
+// ============================================
+// CRÉDITS — à remplir par chaque groupe sur l'écran d'accueil
+// ============================================
+const CREDITS = {
+  personnage : 'Personnage : Groupe 1 — [Noms]',
+  obstacles  : 'Obstacles  : Groupe 2 — [Noms]',
+  collision  : 'Collision  : Groupe 3 — [Noms]',
+  score      : 'Score      : Groupe 4 — [Noms]',
+  ecrans     : 'Écrans     : Groupe 5 — [Noms]'
+};
+
+// ============================================
+// CANVAS & VARIABLES GLOBALES (partagées entre les modules)
+// ============================================
+const canvas = document.getElementById('jeu');
+const ctx    = canvas.getContext('2d');
+const SOL_Y  = 250; // niveau du sol (haut du sol)
+
+// L'état du jeu est modifié par les modules :
+//   'accueil'  -> écran de présentation (Groupe 5)
+//   'jeu'      -> partie en cours
+//   'gameover' -> écran de fin (Groupe 5)
+let etat = 'accueil';
+
+
+// ============================================
+// MODULE 1 — Personnage (Groupe 1)
+// TODO: Remplacer le stub par le code basé sur l'algorigramme
+// ============================================
+const personnage = {
+  x: 50,
+  y: SOL_Y,
+  largeur: 40,
+  hauteur: 40,
+  vitesseY: 0,
+  enSaut: false,
+
+  update() {
+    // Stub : applique une gravité simple quand le personnage saute
+    if (this.enSaut) {
+      this.vitesseY += 0.8;          // gravité
+      this.y += this.vitesseY;
+      if (this.y >= SOL_Y) {         // retour au sol
+        this.y = SOL_Y;
+        this.vitesseY = 0;
+        this.enSaut = false;
+      }
+    }
+  },
+
+  draw(ctx) {
+    // Stub : un emoji (ou un carré noir si l'emoji est vide)
+    if (PERSONNAGE_TYPE && PERSONNAGE_TYPE.length > 0) {
+      ctx.font = '40px serif';
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'left';
+      ctx.fillText(PERSONNAGE_TYPE, this.x, this.y + this.hauteur);
+    } else {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(this.x, this.y, this.largeur, this.hauteur);
+    }
+  },
+
+  jump() {
+    // Stub : impulsion vers le haut, uniquement si on est au sol
+    if (!this.enSaut) {
+      this.vitesseY = -14;
+      this.enSaut = true;
+    }
+  }
+};
+
+
+// ============================================
+// MODULE 2 — Obstacles (Groupe 2)
+// TODO: Remplacer le stub par le code basé sur l'algorigramme
+// ============================================
+let obstacles = [];
+let vitesseObstacles = 5;
+let compteurFrames = 0;
+
+const moduleObstacles = {
+  update() {
+    compteurFrames++;
+    // Accélération progressive : +1 toutes les 600 frames (~10 s)
+    vitesseObstacles = 5 + Math.floor(compteurFrames / 600);
+
+    // Génération d'un nouvel obstacle, espacé du précédent
+    const dernier = obstacles[obstacles.length - 1];
+    if (!dernier || dernier.x < 500) {
+      if (Math.random() < 0.02) {
+        obstacles.push({
+          x: canvas.width,
+          y: SOL_Y,
+          largeur: 30,
+          hauteur: 40
+        });
+      }
+    }
+
+    // Déplacement de chaque obstacle vers la gauche
+    for (let o of obstacles) {
+      o.x -= vitesseObstacles;
+    }
+
+    // On retire les obstacles sortis de l'écran
+    obstacles = obstacles.filter(o => o.x + o.largeur > 0);
+  },
+
+  draw(ctx) {
+    if (OBSTACLE_TYPE && OBSTACLE_TYPE.length > 0) {
+      ctx.font = '40px serif';
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'left';
+      for (let o of obstacles) {
+        ctx.fillText(OBSTACLE_TYPE, o.x, o.y + o.hauteur);
+      }
+    } else {
+      ctx.fillStyle = '#2a7a2a';
+      for (let o of obstacles) {
+        ctx.fillRect(o.x, o.y, o.largeur, o.hauteur);
+      }
+    }
+  }
+};
+
+
+// ============================================
+// MODULE 3 — Collision (Groupe 3)
+// TODO: Remplacer le stub par le code basé sur l'algorigramme
+// ============================================
+function verifierCollision() {
+  // Stub : compare les bounding boxes du personnage et de chaque obstacle
+  for (let o of obstacles) {
+    const collisionX = personnage.x < o.x + o.largeur &&
+                       personnage.x + personnage.largeur > o.x;
+    const collisionY = personnage.y < o.y + o.hauteur &&
+                       personnage.y + personnage.hauteur > o.y;
+
+    if (collisionX && collisionY) {
+      etat = 'gameover';
+      if (score > record) {
+        record = score;
+      }
+      return;
+    }
+  }
+}
+
+
+// ============================================
+// MODULE 4 — Score (Groupe 4)
+// TODO: Remplacer le stub par le code basé sur l'algorigramme
+// ============================================
+let score = 0;
+let record = 0; // record gardé en mémoire pour la session
+
+const moduleScore = {
+  update() {
+    // Stub : +1 par frame (60 par seconde environ)
+    score++;
+  },
+
+  draw(ctx) {
+    ctx.fillStyle = '#333';
+    ctx.font = 'bold 18px monospace';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'right';
+    ctx.fillText(SCORE_LABEL + score, canvas.width - 12, 12);
+    ctx.fillText('Record : ' + record, canvas.width - 12, 36);
+    ctx.textAlign = 'left';
+  }
+};
+
+
+// ============================================
+// MODULE 5 — Écrans & redémarrage (Groupe 5)
+// TODO: Remplacer le stub par le code basé sur l'algorigramme
+// ============================================
+function dessinerAccueil(ctx) {
+  ctx.fillStyle = '#333';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  ctx.font = 'bold 32px monospace';
+  ctx.fillText('🦖 DINO GAME 🌵', canvas.width / 2, 55);
+
+  ctx.font = '14px monospace';
+  ctx.fillText('Projet Techno 4ème — réalisé en 5 groupes', canvas.width / 2, 80);
+
+  ctx.font = '13px monospace';
+  let y = 120;
+  ctx.fillText(CREDITS.personnage, canvas.width / 2, y); y += 22;
+  ctx.fillText(CREDITS.obstacles,  canvas.width / 2, y); y += 22;
+  ctx.fillText(CREDITS.collision,  canvas.width / 2, y); y += 22;
+  ctx.fillText(CREDITS.score,      canvas.width / 2, y); y += 22;
+  ctx.fillText(CREDITS.ecrans,     canvas.width / 2, y); y += 22;
+
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('Appuie sur ESPACE pour jouer', canvas.width / 2, 270);
+
+  ctx.textAlign = 'left';
+}
+
+function dessinerGameOver(ctx) {
+  // Voile semi-transparent pour assombrir la scène
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = '#333';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  ctx.font = 'bold 40px monospace';
+  ctx.fillText(GAME_OVER_MESSAGE, canvas.width / 2, 120);
+
+  ctx.font = '20px monospace';
+  ctx.fillText('Score : '  + score,  canvas.width / 2, 160);
+  ctx.fillText('Record : ' + record, canvas.width / 2, 188);
+
+  ctx.font = '16px monospace';
+  ctx.fillText('Appuie sur ESPACE pour rejouer', canvas.width / 2, 235);
+
+  ctx.textAlign = 'left';
+}
+
+function reinitialiserPartie() {
+  personnage.y = SOL_Y;
+  personnage.vitesseY = 0;
+  personnage.enSaut = false;
+  obstacles = [];
+  score = 0;
+  vitesseObstacles = 5;
+  compteurFrames = 0;
+}
+
+
+// ============================================
+// MOTEUR DU JEU — boucle 60 FPS + contrôles
+// (en principe pas à modifier par les élèves)
+// ============================================
+function dessinerFond() {
+  ctx.fillStyle = THEME_FOND;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // ligne de sol
+  ctx.strokeStyle = '#999';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, SOL_Y + 40);
+  ctx.lineTo(canvas.width, SOL_Y + 40);
+  ctx.stroke();
+}
+
+function boucle() {
+  dessinerFond();
+
+  if (etat === 'accueil') {
+    dessinerAccueil(ctx);
+  } else if (etat === 'jeu') {
+    personnage.update();
+    moduleObstacles.update();
+    moduleScore.update();
+    verifierCollision();
+
+    personnage.draw(ctx);
+    moduleObstacles.draw(ctx);
+    moduleScore.draw(ctx);
+  } else if (etat === 'gameover') {
+    // on continue à dessiner le décor figé
+    personnage.draw(ctx);
+    moduleObstacles.draw(ctx);
+    moduleScore.draw(ctx);
+    dessinerGameOver(ctx);
+  }
+
+  requestAnimationFrame(boucle);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (etat === 'accueil') {
+      etat = 'jeu';
+    } else if (etat === 'jeu') {
+      personnage.jump();
+    } else if (etat === 'gameover') {
+      reinitialiserPartie();
+      etat = 'jeu';
+    }
+  }
+});
+
+// Démarrage
+boucle();
+</script>
+</body>
+</html>
